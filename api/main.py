@@ -12,7 +12,7 @@ from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 from datetime import timedelta
-from database import db
+from database import require_database
 from models import UserCreate, UserInDB, UserOut, ExerciseRecord, ExerciseRecordRequest, Token, TokenData
 from auth_utils import verify_password, get_password_hash, create_access_token, ALGORITHM, SECRET_KEY, ACCESS_TOKEN_EXPIRE_MINUTES
 from fastapi import Depends
@@ -334,27 +334,30 @@ async def get_current_user(token: str = Depends(oauth2_scheme)):
     except JWTError:
         raise credentials_exception
     
-    user = await db.users.find_one({"email": token_data.email})
+    database = require_database()
+    user = await database.users.find_one({"email": token_data.email})
     if user is None:
         raise credentials_exception
     return user
 
 @app.post("/register", response_model=UserOut)
 async def register(user: UserCreate):
-    existing_user = await db.users.find_one({"email": user.email})
+    database = require_database()
+    existing_user = await database.users.find_one({"email": user.email})
     if existing_user:
         raise HTTPException(status_code=400, detail="Email already registered")
     
     hashed_password = get_password_hash(user.password)
     user_in_db = UserInDB(**user.dict(), hashed_password=hashed_password)
     
-    new_user = await db.users.insert_one(user_in_db.dict())
-    created_user = await db.users.find_one({"_id": new_user.inserted_id})
+    new_user = await database.users.insert_one(user_in_db.dict())
+    created_user = await database.users.find_one({"_id": new_user.inserted_id})
     return created_user
 
 @app.post("/login", response_model=Token)
 async def login(form_data: OAuth2PasswordRequestForm = Depends()):
-    user = await db.users.find_one({"email": form_data.username})
+    database = require_database()
+    user = await database.users.find_one({"email": form_data.username})
     if not user or not verify_password(form_data.password, user["hashed_password"]):
         raise HTTPException(status_code=401, detail="Incorrect email or password")
     
@@ -531,7 +534,8 @@ async def analyze_video(
             reps=stats.get("reps_completed", 0),
             detection_rate=stats["detection_rate"]
         )
-        await db.exercise_records.insert_one(record.dict())
+        database = require_database()
+        await database.exercise_records.insert_one(record.dict())
         
         # Verify output exists
         if not os.path.exists(output_path):
@@ -568,7 +572,8 @@ async def save_exercise_record(
     """Save exercise session record from the app"""
     record_dict = record.dict()
     record_dict["user_id"] = str(current_user["_id"])
-    await db.exercise_records.insert_one(record_dict)
+    database = require_database()
+    await database.exercise_records.insert_one(record_dict)
     return {"success": True, "message": "Record saved successfully"}
 
 

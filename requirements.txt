@@ -1,0 +1,11 @@
+fastapi[all]
+uvicorn
+python-multipart
+python-jose[cryptography]
+passlib[bcrypt]
+motor
+python-dotenv
+pydantic[email]
+mediapipe
+opencv-python-headless
+numpy
